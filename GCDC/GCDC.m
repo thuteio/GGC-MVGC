@@ -1,58 +1,65 @@
 function [idx,gamma]=GCDC(data,c,M,lambda,trans)
-[~,~,V]=size(data);
-len=size(M,3);
 
+V = numel(data);
+N = size(data{1},1);
+len = size(M,3);
 
-gamma=(1/V)*ones([V 1]);
-gamma_tensor = reshape(gamma, 1, 1, V);
-Xbar = sum(data .* gamma_tensor, 3);
+gamma = (1/V)*ones([V 1]);
+
+% ---- initialisation by FINCH on the weighted average view ----
+Xbar = data{1} * gamma(1);
+for v = 2:V
+    Xbar = Xbar + gamma(v) * data{v};
+end
 [Fm,snh] = finchpp(Xbar, c);
-if snh==-1
-    idx=-1;
-    gamma=-1;
+if snh == -1
+    idx = -1;
+    gamma = -1;
     return;
 end
 
-
-eta=zeros([len 1]);
-f=zeros([V 1]);
-D=sum(data,2);
-L=zeros(size(data));
-
-for v=1:V
-    L(:,:,v)=diag(D(:,:,v))-data(:,:,v);
+% ---- degrees and sparse Laplacians ----
+Dv = zeros(N,V);
+L  = cell(V,1);
+for v = 1:V
+    dv = full(sum(data{v},2));
+    Dv(:,v) = dv;
+    L{v} = spdiags(dv, 0, N, N) - data{v};
 end
 
-for iter=1:1e3
-    %updata omega
-    for i=1:len
-        eta(i)=gamma'*M(:,:,i)*gamma;
+% ---- precomputed stacking of the relation matrices ----
+Mflat = reshape(M, V*V, len);
+
+for iter = 1:1e3
+    % ---- update omega: eta_i = gamma' M_i gamma, all i at once ----
+    gg = gamma*gamma';
+    eta = Mflat' * gg(:);
+    eta = max(eta, 1e-12);
+    omega = 1./eta;
+    omega = omega/sum(omega);
+
+    % ---- update gamma ----
+    H = lambda * sum(M .* reshape(omega.^2, 1, 1, len), 3);
+    num = zeros(V,1);
+    den = zeros(V,1);
+    for v = 1:V
+        LF = L{v} * Fm;                        % sparse * dense -> dense
+        num(v) = sum(sum(Fm .* LF));
+        den(v) = sum(sum((Fm.^2) .* Dv(:,v)));
     end
-    omega=1./eta;
-    omega=omega./sum(omega);
+    gammanew = QPAS(H, num ./ den);
 
-    %updata gamma
-    omega_tensor = reshape(omega.^2, 1, 1, len);
-    H=lambda*sum(M .* omega_tensor, 3);
-    for v=1:V
-        f(v)=trace(Fm'*L(:,:,v)*Fm)/trace(Fm'*diag(D(:,:,v))*Fm);
-    end
-    gammanew=QPAS(H, f);
+    % ---- update the partition ----
+    [~,Fm] = Ncut_CD_new(L, Dv, gammanew, Fm, c);
 
-    %updata Y
-    gamma_tensor = reshape(gammanew, 1, 1, V);
-    Dbar = sum(D .* gamma_tensor, 3);
-    Lbar = sum(L .* gamma_tensor, 3);
-    [~,Fm]=Ncut_CD(Lbar,Dbar,Fm,c);
-
-
-    %Termination condition
-    err=sum(abs(gammanew-gamma));
-    gamma=gammanew;
-    if err<1e-4
-        break
+    % ---- termination ----
+    err = sum(abs(gammanew - gamma));
+    gamma = gammanew;
+    if err < 1e-4
+        break;
     end
 end
-Fin=trans'*Fm;
-[~,idx]=max(Fin,[],2);
+
+Fin = trans' * Fm;               % map granules back to the original nodes
+[~,idx] = max(Fin,[],2);
 end

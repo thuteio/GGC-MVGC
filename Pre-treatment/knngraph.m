@@ -4,11 +4,14 @@ function K = knngraph(data,k,string)
 nid=nid(:,2:end);
 dis=dis(:,2:end).^2;
 gamma=mean(dis,'all');
-K=eye([N N]);
-for i=1:N
-    %dis=pdist2(data(i,:),data(nid(i,:),:),"squaredeuclidean");
-    K(i,nid(i,:))=exp(-(dis(i,:)/gamma));
-end
+dis=exp(-(dis/gamma));
+
+
+rows=repelem(1:N, k);
+cols=reshape(nid', 1, []);
+vals=reshape(dis', 1, []);
+K=sparse(rows,cols,vals,N,N);
+
 if string=="D"
     K=(K+K')/2;
 else 

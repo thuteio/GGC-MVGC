@@ -4,7 +4,7 @@ warning('off');
 addpath('CVI',"Pre-treatment","FGCG",genpath('GCDC'),"MSA")
 
 %%%%%%%%%%%%%  Data  %%%%%%%%%%%%%%%%%%%
-filename = "MSRC";
+filename = "100leaves";
 
 X=importdata("data/"+filename+".mat");
 
@@ -22,27 +22,16 @@ switch filename
     case "100leaves"
         p=0.9; lambda=1e4;
     case "MSRC"
-        p=0.5; lambda=1e3;
+        p=0.6; lambda=1e3;
 end
 
-X.G=[];%%%
-X.GGC=[];%%%
 
-if isempty(X.G)
-    data_G=Generate_graph(data,0);
-else
-    data_G=X.G;
-end
+data_G=Generate_graph(data,0);
+
 %%%%%%%%%%%%%  FGCG  %%%%%%%%%%%%%%%%%%%
 
-if isempty(X.GGC)
-    [data_GGC,trans,GGC] = FGCG(data_G,c,p);
-    M = MSA(GGC);  
-else
-    M = X.M;
-    trans=X.trans;
-    data_GGC=X.GGC;
-end
+[data_GGC,trans,GGC] = FGCG(data_G,c,p);
+M = MSA(GGC);  
 
 %%%%%%%%%%%%%  Clustering  %%%%%%%%%%%%%%%%%%%
 
